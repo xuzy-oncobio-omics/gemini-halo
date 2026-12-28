@@ -135,6 +135,9 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
     private var authWebView: WKWebView?
     private var authStatusLabel: NSTextField?
     private var syncTimer: Timer?
+    private var clipboardWatchTimer: Timer?
+    private var clipboardWatchDeadline: Date?
+    private var lastPasteboardChangeCount: Int = 0
     private var isInteractiveAuth = false
 
     let quotaOutputURL: URL = {
@@ -249,79 +252,103 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
     func openOneTimeLoginWindow() {
         DispatchQueue.main.async { [weak self] in
             guard let self = self else { return }
-            self.isInteractiveAuth = true
             self.onDismissPopover?()
 
-            // Switch to .regular temporarily so macOS 26 allows full onscreen window & IME input
-            NSApp.setActivationPolicy(.regular)
+            guard let url = URL(string: "https://gemini.google.com/usage") else { return }
+            let chromeURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome")
+                ?? (FileManager.default.fileExists(atPath: "/Applications/Google Chrome.app")
+                    ? URL(fileURLWithPath: "/Applications/Google Chrome.app")
+                    : nil)
 
-            if self.authWindow == nil {
-                let win = KeyableHUDPanel(
-                    contentRect: NSRect(x: 0, y: 0, width: 520, height: 660),
-                    styleMask: [.titled, .closable, .resizable],
-                    backing: .buffered,
-                    defer: false
-                )
-                win.title = "绑定 Google 官方 /usage 配额 (成功后自动关窗)"
-                win.isReleasedWhenClosed = false
-                win.hidesOnDeactivate = false
-                win.level = .floating
-                win.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary]
-                win.delegate = self
-                win.center()
-
-                let container = NSView(frame: NSRect(x: 0, y: 0, width: 520, height: 660))
-                container.autoresizingMask = [.width, .height]
-
-                let banner = NSTextField(labelWithString: "请登录 Google 账号；进入 /usage 读取配额后会自动关闭窗口。")
-                banner.font = NSFont.systemFont(ofSize: 11.5, weight: .medium)
-                banner.textColor = .secondaryLabelColor
-                banner.frame = NSRect(x: 14, y: 626, width: 360, height: 22)
-                banner.autoresizingMask = [.width, .minYMargin]
-                container.addSubview(banner)
-                self.authStatusLabel = banner
-
-                let manualDoneBtn = NSButton(title: "读取并关窗", target: self, action: #selector(self.manualCaptureAndClose))
-                manualDoneBtn.bezelStyle = .rounded
-                manualDoneBtn.controlSize = .small
-                manualDoneBtn.frame = NSRect(x: 382, y: 624, width: 124, height: 24)
-                manualDoneBtn.autoresizingMask = [.minXMargin, .minYMargin]
-                container.addSubview(manualDoneBtn)
-
-                let wv = self.makeConfiguredWebView(interactive: true)
-                wv.frame = NSRect(x: 0, y: 0, width: 520, height: 618)
-                wv.autoresizingMask = [.width, .height]
-                container.addSubview(wv)
-                self.authWebView = wv
-
-                win.contentView = container
-                self.authWindow = win
+            if let appURL = chromeURL {
+                let config = NSWorkspace.OpenConfiguration()
+                config.activates = true
+                NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: config) { _, error in
+                    if error != nil {
+                        NSWorkspace.shared.open(url)
+                    }
+                }
+                HUDState.shared.syncStatusMessage = "已在 Chrome 打开 /usage：登录后按 ⌘A → ⌘C 自动绑定"
             } else {
-                self.applyProxyConfiguration(mode: HUDState.shared.settings.proxyMode)
+                NSWorkspace.shared.open(url)
+                HUDState.shared.syncStatusMessage = "已在默认浏览器打开 /usage：登录后按 ⌘A → ⌘C 自动绑定"
             }
 
-            self.authStatusLabel?.stringValue = "请登录与 Gemini.app 相同的 Google 账号，登录后将自动跳转 /usage..."
-            self.authWindow?.center()
-            self.authWindow?.orderFrontRegardless()
-            self.authWindow?.makeKeyAndOrderFront(nil)
-            NSRunningApplication.current.activate(options: [.activateAllWindows])
-            NSApp.activate(ignoringOtherApps: true)
+            self.startClipboardAutoBindWatcher()
+        }
+    }
 
-            let targetURLStr = HUDState.shared.officialSignedIn
-                ? "https://gemini.google.com/usage"
-                : "https://accounts.google.com/ServiceLogin?continue=https%3A%2F%2Fgemini.google.com%2Fusage"
-            if let url = URL(string: targetURLStr) {
-                self.authWebView?.load(URLRequest(url: url))
+    private func startClipboardAutoBindWatcher() {
+        clipboardWatchTimer?.invalidate()
+        lastPasteboardChangeCount = NSPasteboard.general.changeCount
+        clipboardWatchDeadline = Date().addingTimeInterval(120)
+
+        clipboardWatchTimer = Timer.scheduledTimer(withTimeInterval: 0.6, repeats: true) { [weak self] timer in
+            guard let self = self else {
+                timer.invalidate()
+                return
+            }
+            if let deadline = self.clipboardWatchDeadline, Date() > deadline {
+                timer.invalidate()
+                self.clipboardWatchTimer = nil
+                return
+            }
+            let pb = NSPasteboard.general
+            if pb.changeCount == self.lastPasteboardChangeCount { return }
+            self.lastPasteboardChangeCount = pb.changeCount
+
+            guard let text = pb.string(forType: .string), !text.isEmpty else { return }
+            if self.tryImportUsageTextFromBrowser(text) {
+                timer.invalidate()
+                self.clipboardWatchTimer = nil
             }
         }
     }
 
-    @objc private func manualCaptureAndClose() {
-        if let wv = authWebView {
-            scrapeUsagePage(from: wv, isInteractiveWindow: true)
-        } else {
-            closeAuthWindowAndRestoreAccessory()
+    private func tryImportUsageTextFromBrowser(_ text: String) -> Bool {
+        let lower = text.lowercased()
+        let looksLikeUsage = lower.contains("当前用量")
+            || lower.contains("每周限额")
+            || lower.contains("current usage")
+            || lower.contains("weekly limit")
+            || lower.contains("重置")
+            || lower.contains("resets")
+        guard looksLikeUsage else { return false }
+
+        guard text.contains("%") else { return false }
+
+        let parsed = parseUsageMetrics(bodyText: text, bars: [])
+
+        var email = ""
+        if let rx = try? NSRegularExpression(pattern: "[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}"),
+           let m = rx.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+           let r = Range(m.range, in: text) {
+            let candidate = String(text[r])
+            if candidate.lowercased() != "googlers@google.com" {
+                email = candidate
+            }
         }
+
+        saveQuotaJSON(
+            signedIn: true,
+            authExpired: false,
+            email: email,
+            f5: parsed.f5,
+            r5: parsed.r5,
+            t5: parsed.t5,
+            fw: parsed.fw,
+            rw: parsed.rw,
+            tw: parsed.tw
+        )
+        let f5Pct = "\(Int(round(parsed.f5 * 100)))%"
+        let fwPct = "\(Int(round(parsed.fw * 100)))%"
+        HUDState.shared.syncStatusMessage = "浏览器同步成功 (5h \(f5Pct) / 周 \(fwPct))"
+        HUDState.shared.refreshFromEngine()
+        return true
+    }
+
+    @objc private func manualCaptureAndClose() {
+        closeAuthWindowAndRestoreAccessory()
     }
 
     func closeAuthWindowAndRestoreAccessory() {
