@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="12" y1="12" x2="116" y2="116" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E3A8A"/>
+      <stop offset="50%" stop-color="#4C1D95"/>
+      <stop offset="100%" stop-color="#0F766E"/>
+    </linearGradient>
+    <linearGradient id="halo" x1="20" y1="18" x2="108" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#60A5FA"/>
+      <stop offset="48%" stop-color="#C084FC"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+    <linearGradient id="star" x1="40" y1="36" x2="88" y2="92" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="100%" stop-color="#E0F2FE"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="28" fill="url(#bg)"/>
+  <rect x="10" y="10" width="108" height="108" rx="26" stroke="url(#halo)" stroke-width="4" stroke-opacity="0.92"/>
+  <circle cx="64" cy="64" r="37" stroke="url(#halo)" stroke-width="5.5" stroke-dasharray="186 48" stroke-linecap="round" transform="rotate(-55 64 64)"/>
+  <path d="M64 36 C66 53 75 62 92 64 C75 66 66 75 64 92 C62 75 53 66 36 64 C53 62 62 53 64 36 Z" fill="url(#star)"/>
+</svg>

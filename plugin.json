@@ -1,0 +1,24 @@
+{
+  "name": "gemini-halo",
+  "displayName": "Gemini Halo",
+  "version": "1.0.0",
+  "author": "xuzy-oncobio-omics",
+  "homepage": "https://github.com/xuzy-oncobio-omics/gemini-halo",
+  "repository": "https://github.com/xuzy-oncobio-omics/gemini-halo",
+  "logo": "assets/logo.svg",
+  "description": "Native quota ring, 6-palette rotating border-beam HUD, token/cost telemetry and local MCP plugin for official Gemini.app on macOS.",
+  "mcpConfigPath": "mcp_config.json",
+  "skillEntries": [
+    "skills/gemini-usage-hud"
+  ],
+  "examplePrompts": [
+    "查看我当前的 Gemini 5小时与周剩余额度、今日 Token 用量和参考花费",
+    "把 Gemini.app 窗口贴边圆环改成大号，开启北极光流光动效，黄色预警阈值设为 25%",
+    "检查 Gemini Halo 插件在 GitHub 上有没有新版本"
+  ],
+  "suggestedPrompts": [
+    "查看我当前的 Gemini 5小时与周剩余额度、今日 Token 用量和参考花费",
+    "把 Gemini.app 窗口贴边圆环改成大号，开启北极光流光动效，黄色预警阈值设为 25%",
+    "检查 Gemini Halo 插件在 GitHub 上有没有新版本"
+  ]
+}

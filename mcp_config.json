@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "gemini-powertools": {
+      "command": "/usr/bin/python3",
+      "args": [
+        "${HOME}/.gemini/plugins/gemini-powertools/server/mcp_server.py"
+      ]
+    }
+  }
+}
