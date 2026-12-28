@@ -113,7 +113,7 @@ Updates **preserve all HUD preferences, archived turn history, and your Google `
 
 1. Quit and reopen official `/Applications/Gemini.app` (`⌘Q`) so it loads the local MCP registration.
 2. Focus `Gemini.app` and click the attached **`✦`** pill in the top-right titlebar (or the macOS menu bar icon).
-3. Click **Bind Official `/usage`** (`立即绑定`) and sign into the same Google account used in `Gemini.app`. Once redirected to `/usage` and synced, the small window closes automatically and stays invisible in the background.
+3. Click **Bind Official `/usage`** (`立即绑定`): Gemini Halo automatically launches **Google Chrome** (or falls back to your **system default browser** if Chrome is not installed) to `https://gemini.google.com/usage`. Once signed in, it reads your real 5-hour & weekly quota automatically over local CDP and closes the Chrome binding window with zero manual copying.
 4. If you use a local proxy, switch the sync proxy mode inside the third tab (`System / TUN`, `SOCKS5 127.0.0.1:1082`, or `HTTP 127.0.0.1:1082`).
 
 ---
@@ -125,7 +125,7 @@ Click the attached quota ring to open the 3-tab Liquid Glass popover, or call th
 | Tool | Description |
 | :--- | :--- |
 | `get_gemini_usage_and_quota` | Returns official `Gemini.app` 5h/weekly quotas, reset times, tokens, speed (`tok/s`), and equivalent API USD cost |
-| `sync_official_gemini_quota` | Triggers background `/usage` refresh or opens the one-time Google sign-in sheet |
+| `sync_official_gemini_quota` | Triggers `/usage` quota refresh or launches Google Chrome (or default browser) for automatic binding |
 | `customize_gemini_hud` | Live-updates ring size, badge display, anchor position, warning thresholds, and 6 border-beam palettes |
 | `control_gemini_hud_daemon` | Checks status, starts, restarts, or stops the background HUD daemon |
 | `check_gemini_halo_update` | Checks latest GitHub Release tag and returns the update command |

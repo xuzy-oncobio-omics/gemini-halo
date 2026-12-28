@@ -22,7 +22,7 @@
 
 ## 核心特性
 
-- **真实官方 `Gemini.app` 5h 与周余额静默同步**：首次点击绑定后在授权小窗登录一次 Google 账号，跳转至 `https://gemini.google.com/usage` 读取真实余额后自动关窗；此后每 **10 分钟** 以及官方 `Gemini.app` **每次对话生成完毕 3 秒后**，后台无窗静默刷新最新百分比与精确重置倒计时（兼容中/英/日界面）。
+- **真实官方 `Gemini.app` 5h 与周余额自动绑定同步**：首次点击「立即绑定」会自动拉起本机 **Google Chrome**（若未安装 Chrome 则自动回退到系统默认浏览器）打开 `https://gemini.google.com/usage`；登录进入 `/usage` 后通过本地 CDP 通道**全自动读取真实 5 小时与每周限额并关闭窗口**，无需手动复制或额外操作（兼容中/英/日界面）。
 - **纯官方 `Gemini.app` 用量归档与等价 API 花费**：零权限只读解析官方 `Gemini.app` 诊断流日志（`RobinProcessQueryStreamer`），永久本地归档每一次对话轮次（自动识别 `Gemini Pro`、`Gemini Canvas / Code`、`Deep Research`），估算输入/输出 Token、流式生成速度（`tok/s`）及 API 优惠价 / 标准价双口径美元花费。
 - **贴合官方窗口的个性化圆环与 6 套旋转流光**：基于 macOS 原生无边框透明面板与免权限窗口坐标追踪，自动吸附于官方 `Gemini.app` 主窗口与 `Option + Space` 迷你窗上：
   - **可调圆环胶囊**：支持小 / 中 / 大三档圆环尺寸、`环+额度+花费` / `环+额度` / `纯圆环极简` 三种模式、4 组锚点（标题栏右上/居中、底部输入区右侧、窗口右下角）与 `X/Y` 像素微调。
@@ -123,7 +123,7 @@ cd gemini-halo
 1. 安装完成后，按 **`⌘Q` 重启一次官方 `/Applications/Gemini.app`** 使本地 MCP 服务生效。
 2. 切回官方 `Gemini.app`，右上角标题栏（以及 macOS 顶部状态栏）会出现 **`✦ 待绑定`** 胶囊，点击弹出三栏毛玻璃面板：
    - 点击黄色提示条的 **「立即绑定」**（或切到 **「官方同步 -> 登录绑定官方 /usage」**）。
-   - 在弹出的授权窗口中登录你用于 `Gemini.app` 的同一个 Google 账号；登录跳转至 `/usage` 读取到真实 5 小时与每周限额后，窗口会**自动关闭**并退回无 Dock 图标的后台隐形状态。
+   - 在自动打开的 **Google Chrome** 中登录你用于 `Gemini.app` 的同一个 Google 账号；登录跳转至 `/usage` 读取到真实 5 小时与每周限额后，Chrome 绑定窗口会**自动完成同步并关闭**，无需任何额外操作。（如果本机未安装 Chrome，则自动使用系统默认浏览器打开，并在页面按 `⌘A` → `⌘C` 后自动识别导入。）
    - 若本机使用分流代理（如 Shadowrocket / ProxyBridge），可在 **「官方同步 -> /usage 同步代理模式」** 中切换 `跟随系统 / TUN`、`SOCKS5 127.0.0.1:1082` 或 `HTTP 127.0.0.1:1082`。
 3. 此后切回官方 `Gemini.app` 即可看到实时余额圆环、精准重置倒计时与每次生成回复时的旋转流光效果。
 
@@ -173,4 +173,4 @@ cd gemini-halo
 
 - **100% 本地运行**：所有配置、历史对话轮次归档与配额快照均仅保存在本机 `~/.gemini/plugins/gemini-halo/data/`，不向任何第三方服务器上传数据。
 - **不破签、免高危权限**：不修改 `/Applications/Gemini.app` 安装包或代码签名；无需辅助功能（Accessibility）或屏幕录制权限。
-- **零凭据落盘**：Google 登录态仅托管在 macOS 系统原生 `WKWebsiteDataStore` 中，不保存明文密码或 OAuth Token。
+- **零凭据落盘**：Google 登录态仅保存在本地浏览器隔离配置目录（`chrome-profile`）与系统原生存储中，不向任何第三方服务器上传明文密码或 Token。

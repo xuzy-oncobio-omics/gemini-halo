@@ -138,6 +138,11 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
     private var clipboardWatchTimer: Timer?
     private var clipboardWatchDeadline: Date?
     private var lastPasteboardChangeCount: Int = 0
+    private var chromeProcess: Process?
+    private var cdpPollTimer: Timer?
+    private var cdpPollDeadline: Date?
+    private var cdpInFlight = false
+    private let cdpPort = 9229
     private var isInteractiveAuth = false
 
     let quotaOutputURL: URL = {
@@ -255,26 +260,222 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
             self.onDismissPopover?()
 
             guard let url = URL(string: "https://gemini.google.com/usage") else { return }
-            let chromeURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome")
+            let chromeAppURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome")
                 ?? (FileManager.default.fileExists(atPath: "/Applications/Google Chrome.app")
                     ? URL(fileURLWithPath: "/Applications/Google Chrome.app")
                     : nil)
+            let chromeExec = chromeAppURL?.appendingPathComponent("Contents/MacOS/Google Chrome")
 
-            if let appURL = chromeURL {
-                let config = NSWorkspace.OpenConfiguration()
-                config.activates = true
-                NSWorkspace.shared.open([url], withApplicationAt: appURL, configuration: config) { _, error in
-                    if error != nil {
-                        NSWorkspace.shared.open(url)
-                    }
-                }
-                HUDState.shared.syncStatusMessage = "已在 Chrome 打开 /usage：登录后按 ⌘A → ⌘C 自动绑定"
+            if let execURL = chromeExec, FileManager.default.isExecutableFile(atPath: execURL.path) {
+                self.launchChromeForAutoBind(execURL: execURL)
             } else {
                 NSWorkspace.shared.open(url)
                 HUDState.shared.syncStatusMessage = "已在默认浏览器打开 /usage：登录后按 ⌘A → ⌘C 自动绑定"
+                self.startClipboardAutoBindWatcher()
+            }
+        }
+    }
+
+    private func launchChromeForAutoBind(execURL: URL) {
+        cdpPollTimer?.invalidate()
+        cdpPollTimer = nil
+        cdpInFlight = false
+        if let oldProc = chromeProcess, oldProc.isRunning {
+            oldProc.terminate()
+        }
+
+        let profileDir = quotaOutputURL.deletingLastPathComponent().appendingPathComponent("chrome-profile", isDirectory: true)
+        try? FileManager.default.createDirectory(at: profileDir, withIntermediateDirectories: true)
+
+        let proc = Process()
+        proc.executableURL = execURL
+        proc.arguments = [
+            "--user-data-dir=\(profileDir.path)",
+            "--remote-debugging-port=\(cdpPort)",
+            "--no-first-run",
+            "--no-default-browser-check",
+            "https://gemini.google.com/usage"
+        ]
+        proc.standardOutput = FileHandle.nullDevice
+        proc.standardError = FileHandle.nullDevice
+        do {
+            try proc.run()
+            self.chromeProcess = proc
+            HUDState.shared.syncStatusMessage = "已在 Chrome 打开 /usage：登录后将自动完成绑定"
+            startChromeCDPAutoBind()
+        } catch {
+            if let url = URL(string: "https://gemini.google.com/usage") {
+                NSWorkspace.shared.open(url)
+            }
+            HUDState.shared.syncStatusMessage = "已在默认浏览器打开 /usage：登录后按 ⌘A → ⌘C 自动绑定"
+            startClipboardAutoBindWatcher()
+        }
+    }
+
+    private func startChromeCDPAutoBind() {
+        cdpPollTimer?.invalidate()
+        cdpPollDeadline = Date().addingTimeInterval(300)
+        cdpInFlight = false
+
+        cdpPollTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] timer in
+            guard let self = self else {
+                timer.invalidate()
+                return
+            }
+            if let deadline = self.cdpPollDeadline, Date() > deadline {
+                timer.invalidate()
+                self.cdpPollTimer = nil
+                return
+            }
+            if let proc = self.chromeProcess, !proc.isRunning {
+                timer.invalidate()
+                self.cdpPollTimer = nil
+                return
+            }
+            if self.cdpInFlight { return }
+            self.cdpInFlight = true
+            self.pollChromeCDPTargets()
+        }
+    }
+
+    private func pollChromeCDPTargets() {
+        guard let listURL = URL(string: "http://127.0.0.1:\(cdpPort)/json/list") else {
+            cdpInFlight = false
+            return
+        }
+        URLSession.shared.dataTask(with: listURL) { [weak self] data, _, _ in
+            guard let self = self else { return }
+            guard let data = data,
+                  let targets = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                DispatchQueue.main.async { self.cdpInFlight = false }
+                return
+            }
+            let geminiTarget = targets.first { t in
+                guard (t["type"] as? String) == "page",
+                      let u = (t["url"] as? String)?.lowercased() else { return false }
+                return u.contains("gemini.google.com")
+            }
+            guard let target = geminiTarget,
+                  let wsStr = target["webSocketDebuggerUrl"] as? String,
+                  let wsURL = URL(string: wsStr),
+                  let pageURL = target["url"] as? String else {
+                DispatchQueue.main.async { self.cdpInFlight = false }
+                return
             }
 
-            self.startClipboardAutoBindWatcher()
+            if !pageURL.lowercased().contains("/usage") {
+                self.sendCDPCommand(wsURL: wsURL, method: "Page.navigate", params: ["url": "https://gemini.google.com/usage"]) { _ in
+                    DispatchQueue.main.async { self.cdpInFlight = false }
+                }
+                return
+            }
+
+            let evalJS = """
+            (function() {
+                const bodyText = document.body ? document.body.innerText : '';
+                let realEmail = '';
+                for (const el of document.querySelectorAll('[aria-label*="@"], [data-email]')) {
+                    const candidate = el.getAttribute('data-email') || el.getAttribute('aria-label') || '';
+                    const em = candidate.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/);
+                    if (em && em[0].toLowerCase() !== 'googlers@google.com') { realEmail = em[0]; break; }
+                }
+                const signInBtns = Array.from(document.querySelectorAll('a, button')).filter(el => {
+                    const tx = (el.innerText || '').trim().toLowerCase();
+                    return tx === 'sign in' || tx === '登录' || tx === '登入' || tx === 'ログイン';
+                });
+                const guestPhrase = /登录即可保存|sign in to save|sign in to continue/i.test(bodyText);
+                const hasSignInGate = (!realEmail && (signInBtns.length > 0 || guestPhrase));
+                return JSON.stringify({ email: realEmail, hasSignInGate, bodyText: bodyText.slice(0, 8000) });
+            })();
+            """
+            self.sendCDPCommand(wsURL: wsURL, method: "Runtime.evaluate", params: ["expression": evalJS, "returnByValue": true]) { result in
+                defer { DispatchQueue.main.async { self.cdpInFlight = false } }
+                guard let res = result?["result"] as? [String: Any],
+                      let valStr = res["value"] as? String,
+                      let valData = valStr.data(using: .utf8),
+                      let obj = try? JSONSerialization.jsonObject(with: valData) as? [String: Any] else {
+                    return
+                }
+                let hasSignInGate = (obj["hasSignInGate"] as? Bool) ?? false
+                let email = (obj["email"] as? String) ?? ""
+                let bodyText = (obj["bodyText"] as? String) ?? ""
+                if hasSignInGate || !bodyText.contains("%") { return }
+
+                let lower = bodyText.lowercased()
+                let looksLikeUsage = lower.contains("当前用量")
+                    || lower.contains("每周限额")
+                    || lower.contains("current usage")
+                    || lower.contains("weekly limit")
+                    || lower.contains("重置")
+                    || lower.contains("resets")
+                if !looksLikeUsage { return }
+
+                DispatchQueue.main.async {
+                    let parsed = self.parseUsageMetrics(bodyText: bodyText, bars: [])
+                    self.saveQuotaJSON(
+                        signedIn: true,
+                        authExpired: false,
+                        email: email,
+                        f5: parsed.f5,
+                        r5: parsed.r5,
+                        t5: parsed.t5,
+                        fw: parsed.fw,
+                        rw: parsed.rw,
+                        tw: parsed.tw
+                    )
+                    let f5Pct = "\(Int(round(parsed.f5 * 100)))%"
+                    let fwPct = "\(Int(round(parsed.fw * 100)))%"
+                    HUDState.shared.syncStatusMessage = "Chrome 已自动绑定同步 (5h \(f5Pct) / 周 \(fwPct))"
+                    HUDState.shared.refreshFromEngine()
+
+                    self.cdpPollTimer?.invalidate()
+                    self.cdpPollTimer = nil
+                    if let proc = self.chromeProcess, proc.isRunning {
+                        proc.terminate()
+                    }
+                    self.chromeProcess = nil
+                }
+            }
+        }.resume()
+    }
+
+    private func sendCDPCommand(wsURL: URL, method: String, params: [String: Any], completion: @escaping ([String: Any]?) -> Void) {
+        let task = URLSession.shared.webSocketTask(with: wsURL)
+        task.resume()
+        let reqObj: [String: Any] = ["id": 1, "method": method, "params": params]
+        guard let reqData = try? JSONSerialization.data(withJSONObject: reqObj),
+              let reqStr = String(data: reqData, encoding: .utf8) else {
+            task.cancel(with: .goingAway, reason: nil)
+            completion(nil)
+            return
+        }
+        task.send(.string(reqStr)) { err in
+            if err != nil {
+                task.cancel(with: .goingAway, reason: nil)
+                completion(nil)
+                return
+            }
+            task.receive { res in
+                defer { task.cancel(with: .goingAway, reason: nil) }
+                switch res {
+                case .success(let msg):
+                    let str: String?
+                    switch msg {
+                    case .string(let s): str = s
+                    case .data(let d): str = String(data: d, encoding: .utf8)
+                    @unknown default: str = nil
+                    }
+                    if let s = str, let d = s.data(using: .utf8),
+                       let json = try? JSONSerialization.jsonObject(with: d) as? [String: Any],
+                       let result = json["result"] as? [String: Any] {
+                        completion(result)
+                    } else {
+                        completion(nil)
+                    }
+                case .failure:
+                    completion(nil)
+                }
+            }
         }
     }
 
