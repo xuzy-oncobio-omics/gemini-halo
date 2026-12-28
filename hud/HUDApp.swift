@@ -143,6 +143,12 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
     private var cdpPollDeadline: Date?
     private var cdpInFlight = false
     private let cdpPort = 9229
+    private lazy var localDirectSession: URLSession = {
+        let cfg = URLSessionConfiguration.ephemeral
+        cfg.connectionProxyDictionary = [:]
+        cfg.timeoutIntervalForRequest = 5
+        return URLSession(configuration: cfg)
+    }()
     private var isInteractiveAuth = false
 
     let quotaOutputURL: URL = {
@@ -292,6 +298,7 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
         proc.arguments = [
             "--user-data-dir=\(profileDir.path)",
             "--remote-debugging-port=\(cdpPort)",
+            "--remote-allow-origins=*",
             "--no-first-run",
             "--no-default-browser-check",
             "https://gemini.google.com/usage"
@@ -343,7 +350,7 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
             cdpInFlight = false
             return
         }
-        URLSession.shared.dataTask(with: listURL) { [weak self] data, _, _ in
+        localDirectSession.dataTask(with: listURL) { [weak self] data, _, _ in
             guard let self = self else { return }
             guard let data = data,
                   let targets = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
@@ -385,7 +392,34 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
                 });
                 const guestPhrase = /登录即可保存|sign in to save|sign in to continue/i.test(bodyText);
                 const hasSignInGate = (!realEmail && (signInBtns.length > 0 || guestPhrase));
-                return JSON.stringify({ email: realEmail, hasSignInGate, bodyText: bodyText.slice(0, 8000) });
+                const barNodes = Array.from(document.querySelectorAll('[role="progressbar"], progress, mat-progress-bar, .mdc-linear-progress'));
+                const bars = [];
+                for (const el of barNodes) {
+                    const tagL = (el.tagName || '').toLowerCase();
+                    const clsL = String(el.className || '').toLowerCase();
+                    if (tagL.includes('spinner') || clsL.includes('spinner') || clsL.includes('circular') || clsL.includes('indeterminate')) continue;
+                    let pct = NaN;
+                    const valNow = el.getAttribute('aria-valuenow');
+                    const valMax = el.getAttribute('aria-valuemax') || '100';
+                    if (valNow !== null && valNow !== '') {
+                        const n = parseFloat(valNow), m = parseFloat(valMax) || 100;
+                        if (Number.isFinite(n) && m > 0) pct = (n <= 1 && m === 1) ? n * 100 : (n / m * 100);
+                    }
+                    if (!Number.isFinite(pct)) {
+                        const inner = el.querySelector('[style*="width"], [style*="scaleX"]');
+                        const st = (inner ? inner.getAttribute('style') : el.getAttribute('style')) || '';
+                        const wm = st.match(/width:\\s*([\\d.]+)%/);
+                        const sm = st.match(/scaleX\\(([\\d.]+)\\)/i);
+                        if (wm) pct = parseFloat(wm[1]);
+                        else if (sm) pct = parseFloat(sm[1]) * 100;
+                    }
+                    const card = el.closest('section, article, mat-card, [class*="card"], [class*="quota"], [class*="limit"], [class*="usage"]') || el.parentElement?.parentElement || el.parentElement;
+                    const contextText = ((el.getAttribute('aria-label') || '') + ' ' + (card ? card.innerText : '')).replace(/\\s+/g, ' ').trim().slice(0, 320);
+                    if (Number.isFinite(pct) && pct >= 0 && pct <= 100) {
+                        bars.push({ pct, contextText });
+                    }
+                }
+                return JSON.stringify({ email: realEmail, hasSignInGate, bodyText: bodyText.slice(0, 8000), bars });
             })();
             """
             self.sendCDPCommand(wsURL: wsURL, method: "Runtime.evaluate", params: ["expression": evalJS, "returnByValue": true]) { result in
@@ -399,7 +433,8 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
                 let hasSignInGate = (obj["hasSignInGate"] as? Bool) ?? false
                 let email = (obj["email"] as? String) ?? ""
                 let bodyText = (obj["bodyText"] as? String) ?? ""
-                if hasSignInGate || !bodyText.contains("%") { return }
+                let bars = (obj["bars"] as? [[String: Any]]) ?? []
+                if hasSignInGate || (!bodyText.contains("%") && bars.isEmpty) { return }
 
                 let lower = bodyText.lowercased()
                 let looksLikeUsage = lower.contains("当前用量")
@@ -411,7 +446,7 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
                 if !looksLikeUsage { return }
 
                 DispatchQueue.main.async {
-                    let parsed = self.parseUsageMetrics(bodyText: bodyText, bars: [])
+                    let parsed = self.parseUsageMetrics(bodyText: bodyText, bars: bars)
                     self.saveQuotaJSON(
                         signedIn: true,
                         authExpired: false,
@@ -440,7 +475,7 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
     }
 
     private func sendCDPCommand(wsURL: URL, method: String, params: [String: Any], completion: @escaping ([String: Any]?) -> Void) {
-        let task = URLSession.shared.webSocketTask(with: wsURL)
+        let task = localDirectSession.webSocketTask(with: wsURL)
         task.resume()
         let reqObj: [String: Any] = ["id": 1, "method": method, "params": params]
         guard let reqData = try? JSONSerialization.data(withJSONObject: reqObj),
