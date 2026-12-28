@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Gemini Halo one-command updater (pulls latest release or main branch directly from GitHub)
-TARGET_DIR="$HOME/.gemini/plugins/gemini-powertools"
+TARGET_DIR="$HOME/.gemini/plugins/gemini-halo"
 REPO_SLUG="${GEMINI_HALO_REPO:-$(cat "$TARGET_DIR/REPO" 2>/dev/null || echo "xuzy-oncobio-omics/gemini-halo")}"
 REF="${GEMINI_HALO_REF:-main}"
 CUR_VER="$(cat "$TARGET_DIR/VERSION" 2>/dev/null || echo "未安装")"

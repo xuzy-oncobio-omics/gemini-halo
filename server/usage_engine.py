@@ -2,11 +2,11 @@
 """
 Pure Official Gemini.app Usage & Quota Engine (Zero Antigravity data mixing).
 Data sources:
-1. ~/.gemini/plugins/gemini-powertools/data/gemini-app-quota.json
+1. ~/.gemini/plugins/gemini-halo/data/gemini-app-quota.json
    (Written by HUDApp's silent https://gemini.google.com/usage syncer for real consumer 5h & weekly quotas)
 2. ~/Library/Caches/com.google.GeminiMacOS/Logs/diagnostic*.log
    (Official Gemini.app native RobinProcessQueryStreamer turns + Canvas/DeepResearch detection, archived persistently)
-3. ~/.gemini/plugins/gemini-powertools/data/hud-settings.json
+3. ~/.gemini/plugins/gemini-halo/data/hud-settings.json
    (User HUD customization & proxy/calibration preferences)
 """
 import datetime
@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 HOME = Path.home()
-PLUGIN_DIR = HOME / ".gemini" / "plugins" / "gemini-powertools"
+PLUGIN_DIR = HOME / ".gemini" / "plugins" / "gemini-halo"
 DATA_DIR = PLUGIN_DIR / "data"
 SETTINGS_PATH = DATA_DIR / "hud-settings.json"
 OFFICIAL_QUOTA_PATH = DATA_DIR / "gemini-app-quota.json"

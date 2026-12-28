@@ -7,12 +7,12 @@ if [ "${1:-}" = "--keep-data" ] || [ "${1:-}" = "--keep-settings" ]; then
 fi
 
 UID_NUM="$(id -u)"
-TARGET_DIR="$HOME/.gemini/plugins/gemini-powertools"
+TARGET_DIR="$HOME/.gemini/plugins/gemini-halo"
 MCP_GLOBAL="$HOME/.gemini/config/mcp_config.json"
 
 echo "=== 卸载 Gemini Halo ==="
 launchctl bootout "gui/$UID_NUM/com.gemini-halo.hud" 2>/dev/null || true
-pkill -x GeminiPowertoolsHUD 2>/dev/null || true
+pkill -x GeminiHaloHUD 2>/dev/null || true
 rm -f "$HOME/Library/LaunchAgents/com.gemini-halo.hud.plist"
 
 if [ "$KEEP_DATA" -eq 1 ] && [ -d "$TARGET_DIR/data" ]; then
@@ -34,7 +34,7 @@ p = pathlib.Path(sys.argv[1])
 try:
     data = json.loads(p.read_text(encoding="utf-8"))
     if isinstance(data, dict) and isinstance(data.get("mcpServers"), dict):
-        data["mcpServers"].pop("gemini-powertools", None)
+        data["mcpServers"].pop("gemini-halo", None)
         p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 except Exception:
     pass

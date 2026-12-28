@@ -12,7 +12,7 @@ import urllib.request
 
 from usage_engine import build_snapshot, load_hud_settings, save_hud_settings, PLUGIN_DIR
 
-HUD_BIN = PLUGIN_DIR / "bin" / "GeminiPowertoolsHUD.app" / "Contents" / "MacOS" / "GeminiPowertoolsHUD"
+HUD_BIN = PLUGIN_DIR / "bin" / "GeminiHaloHUD.app" / "Contents" / "MacOS" / "GeminiHaloHUD"
 TRIGGER_SYNC_FLAG = PLUGIN_DIR / "data" / "trigger-sync.flag"
 TRIGGER_LOGIN_FLAG = PLUGIN_DIR / "data" / "trigger-login.flag"
 VERSION_FILE = PLUGIN_DIR / "VERSION"
@@ -136,24 +136,24 @@ TOOLS = [
 
 
 def manage_daemon(action: str) -> dict:
-    proc = subprocess.run(["pgrep", "-x", "GeminiPowertoolsHUD"], capture_output=True, text=True)
+    proc = subprocess.run(["pgrep", "-x", "GeminiHaloHUD"], capture_output=True, text=True)
     pids = [p.strip() for p in proc.stdout.splitlines() if p.strip()]
     running = len(pids) > 0
 
     if action == "status":
         return {"running": running, "pids": pids, "version": local_version(), "hudBinary": str(HUD_BIN), "settings": load_hud_settings()}
     if action in ("stop", "restart") and running:
-        subprocess.run(["pkill", "-x", "GeminiPowertoolsHUD"], check=False)
+        subprocess.run(["pkill", "-x", "GeminiHaloHUD"], check=False)
         time.sleep(0.3)
         running = False
     if action in ("start", "restart") and not running and HUD_BIN.exists():
         subprocess.Popen(
-            ["open", "-g", str(PLUGIN_DIR / "bin" / "GeminiPowertoolsHUD.app")],
+            ["open", "-g", str(PLUGIN_DIR / "bin" / "GeminiHaloHUD.app")],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
         time.sleep(0.5)
-        proc2 = subprocess.run(["pgrep", "-x", "GeminiPowertoolsHUD"], capture_output=True, text=True)
+        proc2 = subprocess.run(["pgrep", "-x", "GeminiHaloHUD"], capture_output=True, text=True)
         pids = [p.strip() for p in proc2.stdout.splitlines() if p.strip()]
         running = len(pids) > 0
     return {"action": action, "running": running, "pids": pids}

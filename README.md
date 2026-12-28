@@ -41,10 +41,10 @@ flowchart LR
         Logs["Gemini.app 诊断日志\n只读解析对话轮次 / Canvas / 流式状态"]
     end
 
-    subgraph Plugin["~/.gemini/plugins/gemini-powertools"]
+    subgraph Plugin["~/.gemini/plugins/gemini-halo"]
         Engine["usage_engine.py\n永久历史归档与双口径美元折算"]
         MCP["mcp_server.py\n本地 MCP 服务与更新检查"]
-        HUD["GeminiPowertoolsHUD (LSUIElement)\n免权限跟随官方窗口坐标 + 6 套流光"]
+        HUD["GeminiHaloHUD (LSUIElement)\n免权限跟随官方窗口坐标 + 6 套流光"]
     end
 
     subgraph App["官方 /Applications/Gemini.app"]
@@ -86,7 +86,7 @@ GEMINI_HALO_REF=v1.0.0 curl -fsSL https://raw.githubusercontent.com/xuzy-oncobio
 
 把下面这段话直接发给 **Antigravity / Gemini / Codex / Claude Code** 等支持本地终端的 Agent：
 
-> 请帮我从 GitHub 仓库 `xuzy-oncobio-omics/gemini-halo` 安装 Gemini Halo 插件。先阅读 `docs/INSTALL_AGENT.md` 和 `README.md`，使用项目提供的 `install.sh` 完成安装（保留我原有的 `~/.gemini/config/mcp_config.json` 其他配置及历史数据），安装完成后检查 `GeminiPowertoolsHUD` 进程与 MCP 响应，最后提醒我重启官方 `Gemini.app` 并完成首次 `/usage` 绑定。
+> 请帮我从 GitHub 仓库 `xuzy-oncobio-omics/gemini-halo` 安装 Gemini Halo 插件。先阅读 `docs/INSTALL_AGENT.md` 和 `README.md`，使用项目提供的 `install.sh` 完成安装（保留我原有的 `~/.gemini/config/mcp_config.json` 其他配置及历史数据），安装完成后检查 `GeminiHaloHUD` 进程与 MCP 响应，最后提醒我重启官方 `Gemini.app` 并完成首次 `/usage` 绑定。
 
 ### 方式三：克隆仓库或下载 ZIP 双击安装
 
@@ -106,9 +106,9 @@ cd gemini-halo
 
 - **方式 1（最简单，已安装用户直接运行）**：
   ```zsh
-  ~/.gemini/plugins/gemini-powertools/update.sh
+  ~/.gemini/plugins/gemini-halo/update.sh
   ```
-  *(如需强制覆盖重装当前同版本，追加 `--force`：`~/.gemini/plugins/gemini-powertools/update.sh --force`)*
+  *(如需强制覆盖重装当前同版本，追加 `--force`：`~/.gemini/plugins/gemini-halo/update.sh --force`)*
 - **方式 2（直接通过 GitHub 仓库名远程更新）**：
   ```zsh
   curl -fsSL https://raw.githubusercontent.com/xuzy-oncobio-omics/gemini-halo/main/update.sh | zsh
@@ -159,11 +159,11 @@ cd gemini-halo
 
 - **完整卸载**（停止守护进程、删除 `LaunchAgent`、清理插件目录及 `~/.gemini/config/mcp_config.json` 中的对应条目，不影响其他插件与官方 `Gemini.app`）：
   ```zsh
-  ~/.gemini/plugins/gemini-powertools/uninstall.sh
+  ~/.gemini/plugins/gemini-halo/uninstall.sh
   ```
 - **保留个人设置与历史归档卸载**：
   ```zsh
-  ~/.gemini/plugins/gemini-powertools/uninstall.sh --keep-data
+  ~/.gemini/plugins/gemini-halo/uninstall.sh --keep-data
   ```
 - 也可直接双击仓库目录中的 **`卸载_Gemini_Halo.command`**。
 
@@ -171,6 +171,6 @@ cd gemini-halo
 
 ## 隐私与安全说明
 
-- **100% 本地运行**：所有配置、历史对话轮次归档与配额快照均仅保存在本机 `~/.gemini/plugins/gemini-powertools/data/`，不向任何第三方服务器上传数据。
+- **100% 本地运行**：所有配置、历史对话轮次归档与配额快照均仅保存在本机 `~/.gemini/plugins/gemini-halo/data/`，不向任何第三方服务器上传数据。
 - **不破签、免高危权限**：不修改 `/Applications/Gemini.app` 安装包或代码签名；无需辅助功能（Accessibility）或屏幕录制权限。
 - **零凭据落盘**：Google 登录态仅托管在 macOS 系统原生 `WKWebsiteDataStore` 中，不保存明文密码或 OAuth Token。

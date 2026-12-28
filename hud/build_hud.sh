@@ -1,8 +1,8 @@
 #!/bin/zsh
 set -euo pipefail
 
-PLUGIN_DIR="$HOME/.gemini/plugins/gemini-powertools"
-APP_BUNDLE="$PLUGIN_DIR/bin/GeminiPowertoolsHUD.app"
+PLUGIN_DIR="$HOME/.gemini/plugins/gemini-halo"
+APP_BUNDLE="$PLUGIN_DIR/bin/GeminiHaloHUD.app"
 CONTENTS="$APP_BUNDLE/Contents"
 MACOS_DIR="$CONTENTS/MacOS"
 LAUNCH_AGENTS_DIR="$HOME/Library/LaunchAgents"
@@ -14,7 +14,7 @@ VER_STR="$(cat "$PLUGIN_DIR/VERSION" 2>/dev/null || echo "1.0.0")"
 
 echo "[1/3] 停止旧守护并准备官方 Gemini.app 透明贴边 HUD (Apple Silicon arm64)..."
 launchctl bootout "gui/$UID_NUM/$PLIST_LABEL" 2>/dev/null || true
-pkill -x GeminiPowertoolsHUD 2>/dev/null || true
+pkill -x GeminiHaloHUD 2>/dev/null || true
 sleep 0.3
 mkdir -p "$PLUGIN_DIR/data" "$PLUGIN_DIR/bin" "$LAUNCH_AGENTS_DIR"
 
@@ -33,7 +33,7 @@ if [ -x /usr/bin/swiftc ] && [ -f "$PLUGIN_DIR/hud/HUDApp.swift" ]; then
     -framework CoreGraphics \
     -framework WebKit \
     -framework Network \
-    -o "$MACOS_DIR/GeminiPowertoolsHUD"
+    -o "$MACOS_DIR/GeminiHaloHUD"
 
   cat > "$CONTENTS/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -43,7 +43,7 @@ if [ -x /usr/bin/swiftc ] && [ -f "$PLUGIN_DIR/hud/HUDApp.swift" ]; then
     <key>CFBundleDisplayName</key>
     <string>Gemini Halo HUD</string>
     <key>CFBundleExecutable</key>
-    <string>GeminiPowertoolsHUD</string>
+    <string>GeminiHaloHUD</string>
     <key>CFBundleIdentifier</key>
     <string>com.gemini-halo.hud</string>
     <key>CFBundleName</key>
@@ -63,10 +63,10 @@ if [ -x /usr/bin/swiftc ] && [ -f "$PLUGIN_DIR/hud/HUDApp.swift" ]; then
 </dict>
 </plist>
 EOF
-elif [ ! -x "$MACOS_DIR/GeminiPowertoolsHUD" ]; then
+elif [ ! -x "$MACOS_DIR/GeminiHaloHUD" ]; then
   echo "      未检测到 /usr/bin/swiftc，尝试从 GitHub Releases 下载预编译 arm64 挂件..."
   TMP_ZIP="$(mktemp /tmp/gemini-halo-hud.XXXXXX.zip)"
-  ASSET_URL="https://github.com/$REPO_SLUG/releases/latest/download/GeminiPowertoolsHUD-arm64.zip"
+  ASSET_URL="https://github.com/$REPO_SLUG/releases/latest/download/GeminiHaloHUD-arm64.zip"
   if curl -fsSL "$ASSET_URL" -o "$TMP_ZIP"; then
     rm -rf "$APP_BUNDLE"
     ditto -xk "$TMP_ZIP" "$PLUGIN_DIR/bin"
@@ -93,7 +93,7 @@ cat > "$PLIST_PATH" <<EOF
     <string>$PLIST_LABEL</string>
     <key>ProgramArguments</key>
     <array>
-        <string>$MACOS_DIR/GeminiPowertoolsHUD</string>
+        <string>$MACOS_DIR/GeminiHaloHUD</string>
     </array>
     <key>RunAtLoad</key>
     <true/>

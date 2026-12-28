@@ -1,9 +1,9 @@
 {
   "mcpServers": {
-    "gemini-powertools": {
+    "gemini-halo": {
       "command": "/usr/bin/python3",
       "args": [
-        "${HOME}/.gemini/plugins/gemini-powertools/server/mcp_server.py"
+        "${HOME}/.gemini/plugins/gemini-halo/server/mcp_server.py"
       ]
     }
   }

@@ -28,7 +28,7 @@
   - **Customizable Quota Pill**: Choose `Small` / `Medium` / `Large` ring sizes, `Ring + Quota + Spend` / `Ring + Quota` / `Ring Only` modes, 4 window anchors (`Titlebar Right`, `Titlebar Center`, `Composer Right`, `Bottom Right`), plus pixel-level `X / Y` offsets.
   - **Custom Threshold Colors**: Adjustable Amber warning and Coral Red alert percentage thresholds.
   - **6 Border-Beam Palettes**: `Gemini`, `Aurora`, `Colorful`, `Neon`, `Silver`, and `Quota-Reactive`. Choose `Auto on Streaming` (0% GPU while idle, spins smoothly the instant `Gemini.app` streams a reply), `Always On`, `Static Halo`, or `Off`, mapped either to the full window edge or the bottom composer strip.
-- **Built-In Local MCP Server for Official `Gemini.app`**: Registered in `~/.gemini/plugins/gemini-powertools` and merged cleanly into `~/.gemini/config/mcp_config.json`, allowing you to ask `Gemini.app` directly about your quota/spend or restyle the HUD using natural language.
+- **Built-In Local MCP Server for Official `Gemini.app`**: Registered in `~/.gemini/plugins/gemini-halo` and merged cleanly into `~/.gemini/config/mcp_config.json`, allowing you to ask `Gemini.app` directly about your quota/spend or restyle the HUD using natural language.
 
 ---
 
@@ -41,10 +41,10 @@ flowchart LR
         Logs["Gemini.app Diagnostic Logs\nRead-only turn, Canvas & live streaming state"]
     end
 
-    subgraph Plugin["~/.gemini/plugins/gemini-powertools"]
+    subgraph Plugin["~/.gemini/plugins/gemini-halo"]
         Engine["usage_engine.py\nPersistent archive & dual-rate USD estimator"]
         MCP["mcp_server.py\nLocal MCP server & GitHub update checker"]
-        HUD["GeminiPowertoolsHUD (LSUIElement)\nPermission-free window tracker & 6-palette beam"]
+        HUD["GeminiHaloHUD (LSUIElement)\nPermission-free window tracker & 6-palette beam"]
     end
 
     subgraph App["Official /Applications/Gemini.app"]
@@ -80,7 +80,7 @@ GEMINI_HALO_REF=v1.0.0 curl -fsSL https://raw.githubusercontent.com/xuzy-oncobio
 
 Send this prompt directly to **Antigravity, Gemini, Codex, or Claude Code**:
 
-> Please install Gemini Halo from GitHub repository `xuzy-oncobio-omics/gemini-halo`. Read `docs/INSTALL_AGENT.md` and `README_EN.md` first, run `install.sh` while preserving my existing MCP servers and personal data, verify the running `GeminiPowertoolsHUD` daemon and MCP health, and remind me when to restart official `Gemini.app`.
+> Please install Gemini Halo from GitHub repository `xuzy-oncobio-omics/gemini-halo`. Read `docs/INSTALL_AGENT.md` and `README_EN.md` first, run `install.sh` while preserving my existing MCP servers and personal data, verify the running `GeminiHaloHUD` daemon and MCP health, and remind me when to restart official `Gemini.app`.
 
 ### Option 3: Clone Locally
 
@@ -98,7 +98,7 @@ Updates **preserve all HUD preferences, archived turn history, and your Google `
 
 - **Local one-command updater**:
   ```zsh
-  ~/.gemini/plugins/gemini-powertools/update.sh
+  ~/.gemini/plugins/gemini-halo/update.sh
   ```
   *(Pass `--force` to reinstall the same version.)*
 - **Direct remote update via GitHub repository**:
@@ -136,16 +136,16 @@ Click the attached quota ring to open the 3-tab Liquid Glass popover, or call th
 
 ```zsh
 # Full clean uninstall (leaves Gemini.app and other MCP servers untouched)
-~/.gemini/plugins/gemini-powertools/uninstall.sh
+~/.gemini/plugins/gemini-halo/uninstall.sh
 
 # Keep personal settings and archived history
-~/.gemini/plugins/gemini-powertools/uninstall.sh --keep-data
+~/.gemini/plugins/gemini-halo/uninstall.sh --keep-data
 ```
 
 ---
 
 ## Privacy & Security
 
-- **100% Local-First**: All settings, archived turn metadata, and quota snapshots stay under `~/.gemini/plugins/gemini-powertools/data/`. Nothing is transmitted to third-party servers.
+- **100% Local-First**: All settings, archived turn metadata, and quota snapshots stay under `~/.gemini/plugins/gemini-halo/data/`. Nothing is transmitted to third-party servers.
 - **Zero App Tampering & Zero Invasive Permissions**: Never modifies `/Applications/Gemini.app` binaries or signatures; never requests Accessibility or Screen Recording permissions.
 - **No Plaintext Credentials**: Google login cookies stay isolated inside Apple's native `WKWebsiteDataStore`.

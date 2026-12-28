@@ -139,7 +139,7 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
 
     let quotaOutputURL: URL = {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        return home.appendingPathComponent(".gemini/plugins/gemini-powertools/data/gemini-app-quota.json")
+        return home.appendingPathComponent(".gemini/plugins/gemini-halo/data/gemini-app-quota.json")
     }()
 
     private let safariUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.3 Safari/605.1.15"
@@ -754,7 +754,7 @@ final class HUDState: ObservableObject {
 
     private init() {
         let home = FileManager.default.homeDirectoryForCurrentUser
-        self.pluginDir = home.appendingPathComponent(".gemini/plugins/gemini-powertools", isDirectory: true)
+        self.pluginDir = home.appendingPathComponent(".gemini/plugins/gemini-halo", isDirectory: true)
         self.settingsURL = pluginDir.appendingPathComponent("data/hud-settings.json")
         self.triggerSyncURL = pluginDir.appendingPathComponent("data/trigger-sync.flag")
         self.triggerLoginURL = pluginDir.appendingPathComponent("data/trigger-login.flag")
@@ -927,7 +927,7 @@ final class HUDState: ObservableObject {
 }
 
 extension Notification.Name {
-    static let hudSettingsDidChange = Notification.Name("GeminiPowertoolsHUDSettingsChanged")
+    static let hudSettingsDidChange = Notification.Name("GeminiHaloHUDSettingsChanged")
 }
 
 // MARK: - SwiftUI Views: Border Beam Overlay & Attached Quota Ring Pill
@@ -1745,7 +1745,7 @@ final class HUDAppDelegate: NSObject, NSApplicationDelegate {
 }
 
 @main
-struct GeminiPowertoolsHUDMain {
+struct GeminiHaloHUDMain {
     static func main() {
         let app = NSApplication.shared
         app.setActivationPolicy(.accessory)

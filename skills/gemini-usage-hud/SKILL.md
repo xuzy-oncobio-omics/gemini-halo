@@ -5,7 +5,7 @@ description: Query official Gemini.app 5-hour and 7-day remaining quotas, token 
 
 # Gemini Halo (Official Gemini.app Quota, Spend & Native HUD)
 
-当用户询问官方 `Gemini.app` 的账号剩余额度、Token 消耗、模型调用分布、参考美元花费，希望调整窗口贴边圆环与流光边框，或检查插件更新时，调用 `gemini-powertools` MCP 工具：
+当用户询问官方 `Gemini.app` 的账号剩余额度、Token 消耗、模型调用分布、参考美元花费，希望调整窗口贴边圆环与流光边框，或检查插件更新时，调用 `gemini-halo` MCP 工具：
 
 1. **查询实时额度与花费**：调用 `get_gemini_usage_and_quota`（可选 `range_key`: `today` / `24h` / `weekly_quota` / `7d` / `30d` / `all`）。
 2. **刷新或绑定官方 `/usage` 真实余额**：调用 `sync_official_gemini_quota`（后台刷新传 `open_login_window: false`，首次绑定传 `open_login_window: true`）。

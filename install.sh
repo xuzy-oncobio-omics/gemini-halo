@@ -4,7 +4,7 @@ set -euo pipefail
 # Gemini Halo unified installer (works both from a local clone AND via `curl -fsSL ... | zsh`)
 REPO_SLUG="${GEMINI_HALO_REPO:-xuzy-oncobio-omics/gemini-halo}"
 REF="${GEMINI_HALO_REF:-main}"
-TARGET_DIR="$HOME/.gemini/plugins/gemini-powertools"
+TARGET_DIR="$HOME/.gemini/plugins/gemini-halo"
 CONFIG_DIR="$HOME/.gemini/config"
 MCP_GLOBAL="$CONFIG_DIR/mcp_config.json"
 
@@ -44,6 +44,15 @@ fi
 
 mkdir -p "$TARGET_DIR/skills/gemini-usage-hud" "$TARGET_DIR/server" "$TARGET_DIR/hud" "$TARGET_DIR/assets" "$TARGET_DIR/bin" "$TARGET_DIR/data" "$CONFIG_DIR"
 
+# Migrate legacy data if upgrading from old pre-release directory
+LEGACY_DIR="$HOME/.gemini/plugins/gemini-powertools"
+if [ -d "$LEGACY_DIR" ]; then
+  pkill -x GeminiPowertoolsHUD 2>/dev/null || true
+  if [ -d "$LEGACY_DIR/data" ]; then
+    cp -n "$LEGACY_DIR/data/"* "$TARGET_DIR/data/" 2>/dev/null || true
+  fi
+fi
+
 # Copy code & manifests while preserving existing user data/ (settings, quota cache, archived turns)
 cp "$PKG_DIR/plugin.json" "$TARGET_DIR/plugin.json"
 cp "$PKG_DIR/VERSION" "$TARGET_DIR/VERSION"
@@ -69,7 +78,7 @@ server_entry = {
     "args": [str(target_dir / "server" / "mcp_server.py")],
 }
 (target_dir / "mcp_config.json").write_text(
-    json.dumps({"mcpServers": {"gemini-powertools": server_entry}}, ensure_ascii=False, indent=2) + "\n",
+    json.dumps({"mcpServers": {"gemini-halo": server_entry}}, ensure_ascii=False, indent=2) + "\n",
     encoding="utf-8",
 )
 existing = {}
@@ -85,12 +94,16 @@ if mcp_global.exists():
 servers = existing.get("mcpServers")
 if not isinstance(servers, dict):
     servers = {}
-servers["gemini-powertools"] = server_entry
+servers.pop("gemini-powertools", None)
+servers["gemini-halo"] = server_entry
 existing["mcpServers"] = servers
 mcp_global.write_text(json.dumps(existing, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 PY
 
 GEMINI_HALO_REPO="$REPO_SLUG" "$TARGET_DIR/hud/build_hud.sh"
+if [ -d "$LEGACY_DIR" ]; then
+  rm -rf "$LEGACY_DIR"
+fi
 
 VER_INSTALLED="$(cat "$TARGET_DIR/VERSION" 2>/dev/null || echo "1.0.0")"
 echo ""
@@ -98,4 +111,4 @@ echo "=== Gemini Halo v$VER_INSTALLED 安装/更新成功 ==="
 echo "1. 已有个人设置、登录会话与历史对话归档均已完整保留。"
 echo "2. 首次安装请 ⌘Q 重启一次官方 /Applications/Gemini.app 让本地 MCP 生效。"
 echo "3. 点击官方窗口右上角贴边胶囊「✦ 待绑定」->「立即绑定」，登录一次 Google 即可后台静默同步真实 5h 与周余额。"
-echo "4. 后续随时运行 ~/.gemini/plugins/gemini-powertools/update.sh 即可一键从 GitHub 拉取最新版。"
+echo "4. 后续随时运行 ~/.gemini/plugins/gemini-halo/update.sh 即可一键从 GitHub 拉取最新版。"
