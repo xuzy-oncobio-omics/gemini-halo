@@ -143,6 +143,11 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
     private var cdpPollDeadline: Date?
     private var cdpInFlight = false
     private let cdpPort = 9229
+    private var silentChromeProcess: Process?
+    private var silentCDPTimer: Timer?
+    private var silentCDPDeadline: Date?
+    private var silentCDPInFlight = false
+    private let silentCDPPort = 9230
     private lazy var localDirectSession: URLSession = {
         let cfg = URLSessionConfiguration.ephemeral
         cfg.connectionProxyDictionary = [:]
@@ -183,10 +188,12 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
         syncTimer = Timer.scheduledTimer(withTimeInterval: TimeInterval(mins * 60), repeats: true) { [weak self] _ in
             self?.triggerSilentSync()
         }
-        // Initial silent check 2s after launch if already signed in before
+        // Initial silent check 2s after launch if chrome-profile exists (recovers automatically even after restart)
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
-            if HUDState.shared.officialSignedIn {
-                self?.triggerSilentSync()
+            guard let self = self else { return }
+            let profileDir = self.quotaOutputURL.deletingLastPathComponent().appendingPathComponent("chrome-profile", isDirectory: true)
+            if HUDState.shared.officialSignedIn || FileManager.default.fileExists(atPath: profileDir.path) {
+                self.triggerSilentSync()
             }
         }
     }
@@ -235,29 +242,227 @@ final class OfficialUsageSyncController: NSObject, WKNavigationDelegate, WKScrip
     }
 
     func triggerSilentSync() {
-        HUDState.shared.syncStatusMessage = "正在后台静默同步 /usage..."
-        if silentWebView == nil {
-            let wv = makeConfiguredWebView(interactive: false)
-            // Host in an invisible offscreen window so macOS WebKit does not throttle SPA hydration
-            let hostWin = NSWindow(
-                contentRect: NSRect(x: -5000, y: -5000, width: 960, height: 720),
-                styleMask: [.borderless],
-                backing: .buffered,
-                defer: false
-            )
-            hostWin.alphaValue = 0.0
-            hostWin.ignoresMouseEvents = true
-            hostWin.isReleasedWhenClosed = false
-            hostWin.contentView = wv
-            hostWin.orderBack(nil)
-            self.silentHostWindow = hostWin
-            self.silentWebView = wv
-        } else {
-            applyProxyConfiguration(mode: HUDState.shared.settings.proxyMode)
+        DispatchQueue.main.async { [weak self] in
+            guard let self = self else { return }
+            // Never contend with an active interactive Chrome binding session
+            if let proc = self.chromeProcess, proc.isRunning { return }
+            if let sProc = self.silentChromeProcess, sProc.isRunning { return }
+
+            let profileDir = self.quotaOutputURL.deletingLastPathComponent().appendingPathComponent("chrome-profile", isDirectory: true)
+            let chromeAppURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome")
+                ?? (FileManager.default.fileExists(atPath: "/Applications/Google Chrome.app")
+                    ? URL(fileURLWithPath: "/Applications/Google Chrome.app")
+                    : nil)
+            let chromeExec = chromeAppURL?.appendingPathComponent("Contents/MacOS/Google Chrome")
+
+            guard let execURL = chromeExec,
+                  FileManager.default.isExecutableFile(atPath: execURL.path),
+                  FileManager.default.fileExists(atPath: profileDir.path) else {
+                // No Chrome profile yet (or non-Chrome browser): preserve existing synced quota without clobbering
+                return
+            }
+
+            HUDState.shared.syncStatusMessage = "正在后台静默同步 /usage..."
+            let proc = Process()
+            proc.executableURL = execURL
+            proc.arguments = [
+                "--headless=new",
+                "--disable-gpu",
+                "--user-data-dir=\(profileDir.path)",
+                "--remote-debugging-port=\(self.silentCDPPort)",
+                "--remote-allow-origins=*",
+                "--no-first-run",
+                "--no-default-browser-check",
+                "https://gemini.google.com/usage"
+            ]
+            proc.standardOutput = FileHandle.nullDevice
+            proc.standardError = FileHandle.nullDevice
+            do {
+                try proc.run()
+                self.silentChromeProcess = proc
+                self.startSilentChromeCDPPoll()
+            } catch {
+                HUDState.shared.syncStatusMessage = "后台同步启动失败，保留上次配额"
+            }
         }
-        if let url = URL(string: "https://gemini.google.com/usage") {
-            silentWebView?.load(URLRequest(url: url))
+    }
+
+    private func stopSilentChrome() {
+        silentCDPTimer?.invalidate()
+        silentCDPTimer = nil
+        silentCDPInFlight = false
+        if let proc = silentChromeProcess, proc.isRunning {
+            proc.terminate()
         }
+        silentChromeProcess = nil
+    }
+
+    private func startSilentChromeCDPPoll() {
+        silentCDPTimer?.invalidate()
+        silentCDPDeadline = Date().addingTimeInterval(24)
+        silentCDPInFlight = false
+
+        silentCDPTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] timer in
+            guard let self = self else {
+                timer.invalidate()
+                return
+            }
+            if let deadline = self.silentCDPDeadline, Date() > deadline {
+                // Timeout: stop headless Chrome but NEVER clobber valid cached quota
+                self.stopSilentChrome()
+                HUDState.shared.syncStatusMessage = "后台同步超时，已保留上次配额"
+                return
+            }
+            if let proc = self.silentChromeProcess, !proc.isRunning {
+                self.stopSilentChrome()
+                return
+            }
+            if self.silentCDPInFlight { return }
+            self.silentCDPInFlight = true
+            self.pollSilentChromeCDP()
+        }
+    }
+
+    private func pollSilentChromeCDP() {
+        guard let listURL = URL(string: "http://127.0.0.1:\(silentCDPPort)/json/list") else {
+            silentCDPInFlight = false
+            return
+        }
+        localDirectSession.dataTask(with: listURL) { [weak self] data, _, _ in
+            guard let self = self else { return }
+            guard let data = data,
+                  let targets = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                DispatchQueue.main.async { self.silentCDPInFlight = false }
+                return
+            }
+            let pageTarget = targets.first { t in
+                (t["type"] as? String) == "page" && ((t["url"] as? String)?.isEmpty == false)
+            }
+            guard let target = pageTarget,
+                  let wsStr = target["webSocketDebuggerUrl"] as? String,
+                  let wsURL = URL(string: wsStr),
+                  let pageURL = target["url"] as? String else {
+                DispatchQueue.main.async { self.silentCDPInFlight = false }
+                return
+            }
+            let lowerURL = pageURL.lowercased()
+            if lowerURL.contains("accounts.google.com") || lowerURL.contains("servicelogin") {
+                DispatchQueue.main.async {
+                    self.saveQuotaJSON(signedIn: false, authExpired: true, email: "", f5: nil, r5: nil, t5: nil, fw: nil, rw: nil, tw: nil)
+                    HUDState.shared.syncStatusMessage = "Google 登录态已过期，请点击重新绑定"
+                    HUDState.shared.refreshFromEngine()
+                    self.stopSilentChrome()
+                }
+                return
+            }
+            if !lowerURL.contains("gemini.google.com/usage") {
+                if lowerURL.contains("gemini.google.com") {
+                    self.sendCDPCommand(wsURL: wsURL, method: "Page.navigate", params: ["url": "https://gemini.google.com/usage"]) { _ in
+                        DispatchQueue.main.async { self.silentCDPInFlight = false }
+                    }
+                } else {
+                    DispatchQueue.main.async { self.silentCDPInFlight = false }
+                }
+                return
+            }
+
+            let evalJS = """
+            (function() {
+                const bodyText = document.body ? document.body.innerText : '';
+                let realEmail = '';
+                for (const el of document.querySelectorAll('[aria-label*="@"], [data-email]')) {
+                    const candidate = el.getAttribute('data-email') || el.getAttribute('aria-label') || '';
+                    const em = candidate.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}/);
+                    if (em && em[0].toLowerCase() !== 'googlers@google.com') { realEmail = em[0]; break; }
+                }
+                const signInBtns = Array.from(document.querySelectorAll('a, button')).filter(el => {
+                    const tx = (el.innerText || '').trim().toLowerCase();
+                    return tx === 'sign in' || tx === '登录' || tx === '登入' || tx === 'ログイン';
+                });
+                const guestPhrase = /登录即可保存|sign in to save|sign in to continue/i.test(bodyText);
+                const hasSignInGate = (!realEmail && (signInBtns.length > 0 || guestPhrase));
+                const barNodes = Array.from(document.querySelectorAll('[role="progressbar"], progress, mat-progress-bar, .mdc-linear-progress'));
+                const bars = [];
+                for (const el of barNodes) {
+                    const tagL = (el.tagName || '').toLowerCase();
+                    const clsL = String(el.className || '').toLowerCase();
+                    if (tagL.includes('spinner') || clsL.includes('spinner') || clsL.includes('circular') || clsL.includes('indeterminate')) continue;
+                    let pct = NaN;
+                    const valNow = el.getAttribute('aria-valuenow');
+                    const valMax = el.getAttribute('aria-valuemax') || '100';
+                    if (valNow !== null && valNow !== '') {
+                        const n = parseFloat(valNow), m = parseFloat(valMax) || 100;
+                        if (Number.isFinite(n) && m > 0) pct = (n <= 1 && m === 1) ? n * 100 : (n / m * 100);
+                    }
+                    if (!Number.isFinite(pct)) {
+                        const inner = el.querySelector('[style*="width"], [style*="scaleX"]');
+                        const st = (inner ? inner.getAttribute('style') : el.getAttribute('style')) || '';
+                        const wm = st.match(/width:\\s*([\\d.]+)%/);
+                        const sm = st.match(/scaleX\\(([\\d.]+)\\)/i);
+                        if (wm) pct = parseFloat(wm[1]);
+                        else if (sm) pct = parseFloat(sm[1]) * 100;
+                    }
+                    const card = el.closest('section, article, mat-card, [class*="card"], [class*="quota"], [class*="limit"], [class*="usage"]') || el.parentElement?.parentElement || el.parentElement;
+                    const contextText = ((el.getAttribute('aria-label') || '') + ' ' + (card ? card.innerText : '')).replace(/\\s+/g, ' ').trim().slice(0, 320);
+                    if (Number.isFinite(pct) && pct >= 0 && pct <= 100) {
+                        bars.push({ pct, contextText });
+                    }
+                }
+                return JSON.stringify({ email: realEmail, hasSignInGate, bodyText: bodyText.slice(0, 8000), bars });
+            })();
+            """
+            self.sendCDPCommand(wsURL: wsURL, method: "Runtime.evaluate", params: ["expression": evalJS, "returnByValue": true]) { result in
+                defer { DispatchQueue.main.async { self.silentCDPInFlight = false } }
+                guard let res = result?["result"] as? [String: Any],
+                      let valStr = res["value"] as? String,
+                      let valData = valStr.data(using: .utf8),
+                      let obj = try? JSONSerialization.jsonObject(with: valData) as? [String: Any] else {
+                    return
+                }
+                let hasSignInGate = (obj["hasSignInGate"] as? Bool) ?? false
+                let email = (obj["email"] as? String) ?? ""
+                let bodyText = (obj["bodyText"] as? String) ?? ""
+                let bars = (obj["bars"] as? [[String: Any]]) ?? []
+                if hasSignInGate {
+                    DispatchQueue.main.async {
+                        self.saveQuotaJSON(signedIn: false, authExpired: true, email: "", f5: nil, r5: nil, t5: nil, fw: nil, rw: nil, tw: nil)
+                        HUDState.shared.syncStatusMessage = "Google 登录态已过期，请点击重新绑定"
+                        HUDState.shared.refreshFromEngine()
+                        self.stopSilentChrome()
+                    }
+                    return
+                }
+                if !bodyText.contains("%") && bars.isEmpty { return }
+                let lower = bodyText.lowercased()
+                let looksLikeUsage = lower.contains("当前用量")
+                    || lower.contains("每周限额")
+                    || lower.contains("current usage")
+                    || lower.contains("weekly limit")
+                    || lower.contains("重置")
+                    || lower.contains("resets")
+                if !looksLikeUsage { return }
+
+                DispatchQueue.main.async {
+                    let parsed = self.parseUsageMetrics(bodyText: bodyText, bars: bars)
+                    self.saveQuotaJSON(
+                        signedIn: true,
+                        authExpired: false,
+                        email: email,
+                        f5: parsed.f5,
+                        r5: parsed.r5,
+                        t5: parsed.t5,
+                        fw: parsed.fw,
+                        rw: parsed.rw,
+                        tw: parsed.tw
+                    )
+                    let f5Pct = "\(Int(round(parsed.f5 * 100)))%"
+                    let fwPct = "\(Int(round(parsed.fw * 100)))%"
+                    HUDState.shared.syncStatusMessage = "后台静默同步成功 (5h \(f5Pct) / 周 \(fwPct))"
+                    HUDState.shared.refreshFromEngine()
+                    self.stopSilentChrome()
+                }
+            }
+        }.resume()
     }
 
     func openOneTimeLoginWindow() {
